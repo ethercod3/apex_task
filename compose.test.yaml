@@ -1,0 +1,35 @@
+name: apex-credits-tests
+
+services:
+  db-test:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: credits_test
+      POSTGRES_USER: credits_test
+      POSTGRES_PASSWORD: test-only-password
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U credits_test -d credits_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+    logging:
+      driver: local
+
+  tests:
+    build:
+      context: .
+      target: development
+    environment:
+      DB_HOST: db-test
+      DB_PORT: "5432"
+      DB_NAME: credits_test
+      DB_USER: credits_test
+      DB_PASSWORD: test-only-password
+    depends_on:
+      db-test:
+        condition: service_healthy
+    command: ["sh", "-c", "poetry run alembic upgrade head && poetry run alembic check && poetry run ruff check . && poetry run ruff format --check . && poetry run pytest"]
+    logging:
+      driver: local

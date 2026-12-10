@@ -1,0 +1,60 @@
+name: apex-credits
+
+x-database-environment: &database-environment
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_NAME: credits
+  DB_USER: credits
+  DB_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env first}
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: credits
+      POSTGRES_USER: credits
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env first}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U credits -d credits"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    logging:
+      driver: local
+
+  migrate:
+    build:
+      context: .
+      target: runtime
+    command: ["alembic", "upgrade", "head"]
+    environment: *database-environment
+    depends_on:
+      db:
+        condition: service_healthy
+    logging:
+      driver: local
+
+  api:
+    build:
+      context: .
+      target: runtime
+    environment: *database-environment
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging:
+      driver: local
+
+volumes:
+  postgres-data:
